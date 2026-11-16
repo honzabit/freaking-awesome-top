@@ -65,17 +65,27 @@ to come back to fat, on the same view with the same selection.
 
 ### Themes
 
-fat comes with three themes. Pick one in Settings → Interface (it applies at once), with `[theme] name` in the
-config, or with `FAT_THEME` for one run.
+fat comes with six themes. Pick one in Settings → Interface (the list previews each as you move), with
+`[theme] name` in the config, or with `FAT_THEME` for one run.
 
 - **`dark`** (the default) uses the terminal's 16 basic colors, so your terminal's palette applies.
 - **`light`** uses fixed shades that stay readable on a light background.
 - **`mono`** uses no color: bold, underline, dim and reverse video carry the meaning instead. When the config
   names no theme, setting `NO_COLOR` picks it.
+- **`colorblind`** shows good, warning and critical in blue, gold and magenta-red, which stay apart with the
+  common red-green color blindness and also differ in brightness.
+- **`contrast`** uses the brightest, most separated colors: projectors, bright rooms, low vision.
+- **`soft`** uses muted shades for a fat left open all day; critical still stands out.
 
 ![Procs view in the light theme](img/procs-light.svg)
 
 ![Procs view in the mono theme](img/procs-mono.svg)
+
+![Procs view in the colorblind theme](img/procs-colorblind.svg)
+
+![Procs view in the contrast theme](img/procs-contrast.svg)
+
+![Procs view in the soft theme](img/procs-soft.svg)
 
 **To change single colors,** name the role in `[theme]`, on top of `dark` or `light`:
 
@@ -102,6 +112,19 @@ crit = 160
 | `selection` | the background of the selected row |
 
 A role or color fat doesn't know is reported when fat starts, and that role keeps the theme's color.
+
+### Icons
+
+fat draws no emoji. Symbols come in two sets, chosen in Settings → Interface → Icons, with `[tui] icons`, or with
+`FAT_ICONS` for one run:
+
+- **`text`** (the default): words and plain symbols that every font has, such as `locked`, `tip:`, `!` and `↑`.
+- **`nerd`**: icons from a [Nerd Font](https://www.nerdfonts.com), in the theme's colors. Use it when your
+  terminal's font is one.
+
+A terminal doesn't tell programs which font it uses, so fat can't detect a Nerd Font. Instead, the Icons list in
+Settings shows a sample of each set and switches as you move through it: if the `nerd` line shows boxes or question
+marks, your font doesn't have the icons. `Esc` leaves the setting as it was.
 
 ### Log screen (`a`)
 
@@ -322,7 +345,7 @@ end of the tab bar; neither has a number key, and `Esc` returns to the view you 
 - **Peers:** names and networks for connection peers in Ports, and the AS table to use instead of downloading one.
 - **Updates:** the daily version check, automatic updates, and whether `fat record` restarts itself into a new
   binary. See [Updates](updates.md).
-- **Interface:** whether `!` opens a shell, and the [theme](#themes).
+- **Interface:** whether `!` opens a shell, the [icons](#icons) and the [theme](#themes).
 
 ### Editing
 

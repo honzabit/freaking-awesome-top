@@ -479,6 +479,10 @@ fn screenshots() {
     shot(&mut a, "procs-light", "fat · Procs · theme = \"light\"", 29);
     theme::set(Theme::mono());
     shot(&mut a, "procs-mono", "fat · Procs · theme = \"mono\" (or NO_COLOR)", 29);
+    for t in [Theme::colorblind(), Theme::contrast(), Theme::soft()] {
+        theme::set(t);
+        shot(&mut a, &format!("procs-{}", t.name), &format!("fat · Procs · theme = \"{}\"", t.name), 29);
+    }
     theme::set(Theme::dark());
 
     // Ask: a thread with an answer.
@@ -598,21 +602,85 @@ fn every_view(t: Theme) -> Vec<(String, Buffer)> {
 }
 
 #[test]
-fn light_theme_leaves_no_basic_color_behind() {
-    // The light theme uses only 256-color shades; a basic color on screen was hardcoded.
-    for (view, buf) in every_view(Theme::light()) {
-        for (i, c) in buf.content.iter().enumerate() {
-            for col in [c.fg, c.bg] {
-                assert!(
-                    matches!(col, Color::Reset | Color::Indexed(16..) | Color::Rgb(..)),
-                    "{view}: {col:?} at ({}, {}) on {:?}",
-                    i as u16 % W,
-                    i as u16 / W,
-                    c.symbol()
-                );
+fn fixed_shade_themes_leave_no_basic_color_behind() {
+    // These themes use only 256-color shades; a basic color on screen was hardcoded.
+    for t in [Theme::light(), Theme::colorblind(), Theme::contrast(), Theme::soft()] {
+        for (view, buf) in every_view(t) {
+            for (i, c) in buf.content.iter().enumerate() {
+                for col in [c.fg, c.bg] {
+                    assert!(
+                        matches!(col, Color::Reset | Color::Indexed(16..) | Color::Rgb(..)),
+                        "{}: {view}: {col:?} at ({}, {}) on {:?}",
+                        t.name,
+                        i as u16 % W,
+                        i as u16 / W,
+                        c.symbol()
+                    );
+                }
             }
         }
     }
+}
+
+/// Characters terminals tend to draw as emoji (in their own colors, often twice as wide).
+pub(crate) fn is_emoji(c: char) -> bool {
+    let o = c as u32;
+    matches!(o,
+        0x1F000..=0x1FAFF          // pictographs, emoticons, transport…
+        | 0x23E9..=0x23FA          // ⏩ ⏪ ⏸ …
+        | 0x2600..=0x26FF          // ☀ ⚠ ⛁ …
+        | 0x2B00..=0x2BFF          // ⬆ ⬛ ⭐ …
+        | 0x25B6 | 0x25C0          // ▶ ◀
+        | 0xFE0F                   // "draw the previous character as emoji"
+    ) || (0x2700..=0x27BF).contains(&o) && !matches!(o, 0x2713 | 0x2714 | 0x2717 | 0x2718)
+}
+
+#[test]
+fn no_emoji_in_fat() {
+    // The source: every string fat prints, in the TUI and on the command line.
+    let files: &[(&str, &str)] = &[
+        ("src/main.rs", include_str!("../main.rs")),
+        ("src/tui/ui.rs", include_str!("ui.rs")),
+        ("src/tui/server_ui.rs", include_str!("server_ui.rs")),
+        ("src/tui/app.rs", include_str!("app.rs")),
+        ("src/tui/mod.rs", include_str!("mod.rs")),
+        ("src/tui/widgets.rs", include_str!("widgets.rs")),
+        ("src/tui/markdown.rs", include_str!("markdown.rs")),
+        ("src/tui/icons.rs", include_str!("icons.rs")),
+    ];
+    for (name, text) in files {
+        for (n, line) in text.lines().enumerate() {
+            if let Some(c) = line.chars().find(|c| is_emoji(*c)) {
+                panic!("{name}:{}: {c:?} in {line:?}", n + 1);
+            }
+        }
+    }
+    // The screen, with either icon set: emoji never; Nerd Font icons only when chosen.
+    for set in [super::icons::Set::Text, super::icons::Set::Nerd] {
+        super::icons::set(set);
+        for (view, buf) in every_view(Theme::dark()) {
+            for c in buf.content.iter() {
+                let ch = c.symbol().chars().next().unwrap_or(' ');
+                assert!(!is_emoji(ch), "{set:?} {view}: {ch:?}");
+                if set == super::icons::Set::Text {
+                    assert!(!('\u{e000}'..='\u{f8ff}').contains(&ch), "text icons drew a Nerd Font glyph in {view}");
+                }
+            }
+        }
+    }
+    super::icons::set(super::icons::Set::Text);
+}
+
+#[test]
+fn nerd_icons_reach_the_screen() {
+    super::icons::set(super::icons::Set::Nerd);
+    let mut a = demo_app();
+    a.update_state = Some(crate::update::State { latest: "99.0.0".into(), ..Default::default() });
+    let mut term = Terminal::new(TestBackend::new(W, 30)).unwrap();
+    term.draw(|f| super::ui::draw(f, &mut a)).unwrap();
+    let top: String = (0..W).map(|x| term.backend().buffer()[(x, 0)].symbol().to_string()).collect();
+    super::icons::set(super::icons::Set::Text);
+    assert!(top.contains("\u{f0aa} fat 99.0.0 · U"), "{top}");
 }
 
 #[test]

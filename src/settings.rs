@@ -563,6 +563,18 @@ pub fn fields(cfg: &Config, file_text: &str, env: &dyn Fn(&str) -> Option<String
     );
     push(
         "Interface",
+        "tui",
+        "icons",
+        "Icons",
+        "text works in any terminal; nerd needs a Nerd Font (the list shows a sample of each)",
+        Kind::Choice(crate::tui::icons::NAMES),
+        if cfg.tui.icons.is_empty() { "text".into() } else { cfg.tui.icons.clone() },
+        Some("FAT_ICONS"),
+        false,
+        true,
+    );
+    push(
+        "Interface",
         "theme",
         "name",
         "Theme",

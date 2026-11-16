@@ -430,7 +430,7 @@ fn fmt_listing(
     }
     let _ = writeln!(out, "{}  {}  ({})", l.dir.path, hb(l.dir.size), status.join(" · "));
     if let Some(k) = blame::explain_path(&l.dir.path) {
-        let _ = writeln!(out, "  💡 {k}");
+        let _ = writeln!(out, "  tip: {k}");
     }
     let _ = writeln!(out, "{:>8} {:>4}  {:<12} {:>7} {:>8}  NAME", "SIZE", "%", "", "FILES", "NEWEST");
     let mut notes = Vec::new();
@@ -439,7 +439,7 @@ fn fmt_listing(
         let _ = writeln!(out, "{}", locked_legend());
     }
     for (name, k) in notes {
-        let _ = writeln!(out, "  💡 {name}: {k}");
+        let _ = writeln!(out, "  tip: {name}: {k}");
     }
     out
 }
@@ -469,10 +469,10 @@ fn fmt_children(
             match alias.map(|r| r.trim_start_matches('/')) {
                 // macOS firmlink: the same directory as /<name>, counted there.
                 Some(r) => name.push_str(&format!("  ↪ = /{r} (firmlink, counted there)")),
-                None => name.push_str("  ⛁ mount (not counted)"),
+                None => name.push_str("  (mount point, not counted)"),
             }
         } else if c.denied > 0 {
-            name.push_str(" 🔒");
+            name.push_str(" locked");
         }
         if c.partial {
             name.push_str(" …");
@@ -535,12 +535,12 @@ fn fmt_children(
     }
 }
 
-/// What 🔒 means, and what to do about it, on this OS.
+/// What "locked" means, and what to do about it, on this OS.
 fn locked_legend() -> &'static str {
     if cfg!(target_os = "macos") {
-        "🔒 = not read (macOS privacy or permissions): not counted. Pass the dir itself (`fat fs DIR`) to read it, or grant your terminal Full Disk Access."
+        "locked = not read (macOS privacy or permissions): not counted. Pass the dir itself (`fat fs DIR`) to read it, or grant your terminal Full Disk Access."
     } else {
-        "🔒 = could not be read (permission denied): not counted. Run fat as the directory's owner, or as root."
+        "locked = could not be read (permission denied): not counted. Run fat as the directory's owner, or as root."
     }
 }
 
@@ -1006,7 +1006,7 @@ fn main() -> Result<()> {
             } else {
                 println!("{:<4} {:<22} {:>7}  {:<18} NOTE", "PROTO", "ADDR", "PID", "PROCESS");
                 for p in &s.ports {
-                    let orphan = if p.orphan { " ⚠ orphan" } else { "" };
+                    let orphan = if p.orphan { " ! orphan" } else { "" };
                     println!(
                         "{:<4} {:<22} {:>7}  {:<18} {}{}",
                         format!("{:?}", p.proto).to_lowercase(),
@@ -1353,7 +1353,7 @@ mod tests {
             out.contains("    500B  83%  ██████████··       3   2m ago    react/"),
             "depth 2 nests children\n{out}"
         );
-        assert!(out.contains("?   0%") && out.contains("secret/ 🔒") && out.contains(locked_legend()), "{out}");
+        assert!(out.contains("?   0%") && out.contains("secret/ locked") && out.contains(locked_legend()), "{out}");
         assert_eq!(out.contains("Full Disk Access"), cfg!(target_os = "macos"), "{out}");
         assert!(!out.contains("not listed by name"), "partial listings have no remainder row\n{out}");
         // A complete listing whose loose files are not all listed gets a remainder row.
@@ -1365,7 +1365,7 @@ mod tests {
         let rest = fmt_listing(&done, 1, 3, 1_120_000, &mut |_| None);
         assert!(rest.contains("    400B  40%") && rest.contains("(6 other files not listed by name)"), "{rest}");
         assert!(out.contains("… 1 more"), "{out}");
-        assert!(out.contains("💡 node_modules: npm"), "{out}");
+        assert!(out.contains("tip: node_modules: npm"), "{out}");
         let g = fs::Growth {
             from: 1,
             to: 2,

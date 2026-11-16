@@ -4,6 +4,10 @@
 //! Themes:
 //! - `dark`: the 16 basic terminal colors, so the terminal's own palette applies.
 //! - `light`: fixed 256-color shades that stay readable on a light background.
+//! - `colorblind`: good / warn / crit in blue / gold / magenta-red, which stay apart with the
+//!   common red-green color blindness (and differ in brightness too).
+//! - `contrast`: the brightest, most separated colors, for projectors, bright rooms, low vision.
+//! - `soft`: muted shades for a fat left open all day; crit still stands out.
 //! - `mono`: no color. Each frame is drawn as `dark`, then [`strip`] turns every color into
 //!   an attribute (bold, underline, dim, reverse), so nothing can slip through uncolored-but-
 //!   meaningless. Chosen by itself when `NO_COLOR` is set and the config names no theme.
@@ -15,7 +19,7 @@ use ratatui::style::{Color, Modifier};
 use std::cell::Cell;
 
 /// Built-in theme names, for the Settings page ("auto": mono with NO_COLOR, else dark).
-pub const NAMES: &[&str] = &["auto", "dark", "light", "mono"];
+pub const NAMES: &[&str] = &["auto", "dark", "light", "mono", "colorblind", "contrast", "soft"];
 
 /// Keys `[theme]` accepts besides `name`, in the order the docs list them.
 pub const ROLES: &[&str] =
@@ -91,6 +95,63 @@ impl Theme {
         }
     }
 
+    pub const fn colorblind() -> Self {
+        Theme {
+            name: "colorblind",
+            accent: Color::Indexed(75),
+            badge_text: Color::Indexed(16),
+            good: Color::Indexed(39),
+            warn: Color::Indexed(220),
+            crit: Color::Indexed(198),
+            hot: Color::Indexed(208),
+            info: Color::Indexed(117),
+            mark: Color::Indexed(141),
+            key: Color::Indexed(220),
+            dim: Color::Indexed(244),
+            muted: Color::Indexed(250),
+            selection: Color::Indexed(237),
+            mono: false,
+        }
+    }
+
+    pub const fn contrast() -> Self {
+        Theme {
+            name: "contrast",
+            accent: Color::Indexed(51),
+            badge_text: Color::Indexed(16),
+            good: Color::Indexed(46),
+            warn: Color::Indexed(226),
+            crit: Color::Indexed(196),
+            hot: Color::Indexed(208),
+            info: Color::Indexed(123),
+            mark: Color::Indexed(201),
+            key: Color::Indexed(226),
+            dim: Color::Indexed(250),
+            muted: Color::Indexed(253),
+            selection: Color::Indexed(239),
+            mono: false,
+        }
+    }
+
+    pub const fn soft() -> Self {
+        Theme {
+            name: "soft",
+            accent: Color::Indexed(109),
+            badge_text: Color::Indexed(235),
+            good: Color::Indexed(108),
+            warn: Color::Indexed(179),
+            crit: Color::Indexed(167),
+            hot: Color::Indexed(173),
+            info: Color::Indexed(110),
+            mark: Color::Indexed(139),
+            key: Color::Indexed(180),
+            dim: Color::Indexed(242),
+            muted: Color::Indexed(246),
+            selection: Color::Indexed(236),
+            mono: false,
+        }
+    }
+
     pub const fn mono() -> Self {
         Theme { name: "mono", mono: true, ..Theme::dark() }
     }
@@ -100,6 +161,9 @@ impl Theme {
             "dark" => Some(Self::dark()),
             "light" => Some(Self::light()),
             "mono" => Some(Self::mono()),
+            "colorblind" => Some(Self::colorblind()),
+            "contrast" => Some(Self::contrast()),
+            "soft" => Some(Self::soft()),
             _ => None,
         }
     }
@@ -133,7 +197,7 @@ impl Theme {
         let mut t = match wanted.as_str() {
             "" | "auto" => auto(),
             n => Theme::by_name(n).unwrap_or_else(|| {
-                problems.push(format!("theme \"{n}\" is not one of dark, light, mono"));
+                problems.push(format!("theme \"{n}\" is not one of {}", NAMES[1..].join(", ")));
                 auto()
             }),
         };

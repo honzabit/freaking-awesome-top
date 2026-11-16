@@ -19,6 +19,7 @@
 //! degrades to a status message instead of tearing down the terminal.
 
 pub mod app;
+pub mod icons;
 pub mod markdown;
 #[cfg(test)]
 mod screenshots;
@@ -1105,6 +1106,12 @@ impl Ctx {
                     && let Err(e) = crate::llm::resolve(&cfg.ask)
                 {
                     msg = format!("saved; but ask can't use it yet: {e}");
+                } else if section == "tui" && what == "icons" {
+                    self.cfg.tui.icons = cfg.tui.icons.clone();
+                    msg = match apply_icons(&cfg.tui) {
+                        Some(p) => format!("saved; but {p}"),
+                        None => format!("icons: {} (saved to {})", icons::get().name(), path.display()),
+                    };
                 } else if section == "theme" {
                     self.cfg.theme = cfg.theme.clone();
                     msg = match apply_theme(&cfg.theme) {
@@ -1591,6 +1598,7 @@ fn apply_msg(app: &mut App, msg: Msg) {
                             items: models,
                             sel: current.unwrap_or(0),
                             current,
+                            labels: vec![],
                             preview_from: None,
                         });
                     }
@@ -1754,6 +1762,14 @@ fn take_resume() -> Option<app::Resume> {
     serde_json::from_str(&text).ok()
 }
 
+/// Make `[tui] icons` (or FAT_ICONS) the current icon set; what was wrong with it, if anything.
+fn apply_icons(cfg: &crate::config::TuiCfg) -> Option<String> {
+    let env = |k: &str| std::env::var(k).ok();
+    let (s, problem) = icons::Set::from_cfg(&cfg.icons, &env);
+    icons::set(s);
+    problem
+}
+
 /// Make `[theme]` (with FAT_THEME / NO_COLOR) the current theme; the first problem with it, if any.
 fn apply_theme(cfg: &crate::config::ThemeCfg) -> Option<String> {
     let env = |k: &str| std::env::var(k).ok();
@@ -1780,7 +1796,7 @@ pub fn run(cfg: crate::config::Config) -> anyhow::Result<()> {
     app.config_path = config_path;
     app.history_ok = hist.is_some();
     app.shell_enabled = cfg.tui.shell;
-    if let Some(p) = apply_theme(&cfg.theme) {
+    if let Some(p) = apply_theme(&cfg.theme).or_else(|| apply_icons(&cfg.tui)) {
         app.set_status(&p, true);
     }
     if std::env::var_os("FAT_SHELL").is_some() {

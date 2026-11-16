@@ -4,6 +4,7 @@
 use crate::fs::Volume;
 use crate::model::{Container, Proc};
 use crate::tui::app::{App, FsMode, GrowthRow, Modal, SortKey, Tab, ZOOM_NAMES, ZOOMS};
+use crate::tui::icons;
 use crate::tui::server_ui;
 use crate::tui::theme as th;
 use crate::tui::widgets::*;
@@ -82,7 +83,7 @@ fn draw_header(f: &mut Frame, app: &App, area: Rect) {
     // line 1: identity + live/rewind badge
     let badge: Vec<Span> = match app.cursor {
         Some(ts) => vec![Span::styled(
-            format!(" ⏪ REWIND {} ", fmt_clock(ts)),
+            format!(" {}REWIND {} ", icons::prefix(icons::PAST), fmt_clock(ts)),
             th::badge(th::mark()).add_modifier(Modifier::BOLD),
         )],
         None => {
@@ -351,13 +352,13 @@ fn draw_tabs(f: &mut Frame, app: &App, area: Rect) {
                     if acc == Some(th::crit()) { acc } else { c.or(acc) }
                 });
                 if let Some(c) = worst {
-                    spans.push(Span::styled(" ⚠", Style::default().fg(c).bold()));
+                    spans.push(Span::styled(format!(" {}", icons::mark(icons::WARN)), Style::default().fg(c).bold()));
                 }
             }
             if *t == Tab::Ports
                 && let Some(n) = app.view().map(|s| s.ports.iter().filter(|p| p.orphan).count()).filter(|n| *n > 0)
             {
-                spans.push(Span::styled(format!(" ⚠{n}"), Style::default().fg(th::warn())));
+                spans.push(Span::styled(format!(" {}{n}", icons::mark(icons::WARN)), Style::default().fg(th::warn())));
             }
             Line::from(spans)
         })
@@ -559,7 +560,10 @@ fn draw_procs(f: &mut Frame, app: &mut App, area: Rect) {
         title.push(Span::styled(format!("· /{} ", app.filter), Style::default().fg(th::key())));
     }
     if let Some(ts) = app.cursor {
-        title.push(Span::styled(format!("· ⏪ {} ", fmt_clock(ts)), Style::default().fg(th::mark()).bold()));
+        title.push(Span::styled(
+            format!("· {}past {} ", icons::prefix(icons::PAST), fmt_clock(ts)),
+            Style::default().fg(th::mark()).bold(),
+        ));
     }
 
     let cols = columns(area.width, app.has_containers);
@@ -643,7 +647,7 @@ fn draw_ports(f: &mut Frame, app: &mut App, area: Rect) {
         } else {
             Style::default()
         };
-        let mark = if warn { " ⚠" } else { "" };
+        let mark = if warn { format!(" {}", icons::mark(icons::WARN)) } else { String::new() };
         spans.push(Span::styled(format!(" {} {}{mark} ", v.title(), fmt_count(n as u64)), st));
         spans.push(Span::styled("·", dim()));
     }
@@ -685,7 +689,7 @@ fn draw_ports(f: &mut Frame, app: &mut App, area: Rect) {
                 };
                 let note = if p.orphan {
                     Line::from(vec![
-                        Span::styled("⚠ orphan ", th::badge(th::warn()).bold()),
+                        Span::styled(format!("{}orphan ", icons::prefix(icons::WARN)), th::badge(th::warn()).bold()),
                         Span::styled(format!(" {}", p.note), Style::default().fg(th::warn())),
                     ])
                 } else {
@@ -882,7 +886,7 @@ fn volume_line(app: &App, v: &Volume, mount_w: usize, width: u16) -> Line<'stati
         Span::styled(format!(" {:>3.0}%", ratio * 100.0), Style::default().fg(fill_color(ratio))),
     ];
     if past {
-        spans.push(Span::styled(" ⏪", Style::default().fg(th::mark()).bold()));
+        spans.push(Span::styled(format!(" {}", icons::mark(icons::PAST)), Style::default().fg(th::mark()).bold()));
         return Line::from(spans);
     }
     // Most important first: narrow terminals cut the end of the line.
@@ -949,14 +953,23 @@ fn scan_status(app: &App) -> Vec<Span<'static>> {
     let locked = l.children.iter().filter(|c| c.denied > 0 && !c.mount_point).count();
     if l.dir.denied > 0 && l.dir.size == 0 && l.children.is_empty() {
         let why = if cfg!(target_os = "macos") { "macOS privacy or permissions" } else { "permission denied" };
-        v.push(Span::styled(format!("  🔒 not read ({why})"), Style::default().fg(th::warn())));
+        v.push(Span::styled(
+            format!("  {}not read ({why})", icons::prefix(icons::LOCK)),
+            Style::default().fg(th::warn()),
+        ));
     } else if locked > 0 {
         let s = if locked == 1 { "" } else { "s" };
         v.push(Span::styled(
             if cfg!(target_os = "macos") {
-                format!("  🔒 {locked} subdir{s} with unread parts: ⏎ on one reads it (or grant Full Disk Access)")
+                format!(
+                    "  {}{locked} subdir{s} with unread parts: ⏎ on one reads it (or grant Full Disk Access)",
+                    icons::prefix(icons::LOCK)
+                )
             } else {
-                format!("  🔒 {locked} subdir{s} could not be read (permission denied): not counted")
+                format!(
+                    "  {}{locked} subdir{s} could not be read (permission denied): not counted",
+                    icons::prefix(icons::LOCK)
+                )
             },
             Style::default().fg(th::warn()),
         ));
@@ -1002,7 +1015,7 @@ fn draw_fs(f: &mut Frame, app: &mut App, area: Rect) {
 
     // breadcrumb + status
     let fs = &app.fs;
-    let mut crumb = vec![Span::styled(" ⛁ ", Style::default().fg(th::accent()))];
+    let mut crumb = vec![Span::styled(format!(" {}", icons::prefix(icons::MOUNT)), Style::default().fg(th::accent()))];
     match fs.mode {
         FsMode::Tree => crumb.push(Span::styled(fs.path.clone(), Style::default().fg(th::accent()).bold())),
         FsMode::Growth => {
@@ -1027,11 +1040,20 @@ fn draw_fs(f: &mut Frame, app: &mut App, area: Rect) {
     // Time travel first: it changes what every number below means.
     if let Some(ts) = app.cursor {
         let text = match fs.past_view() {
-            Some(p) => format!("  ⏪ as of {} (recorded {})", fmt_clock(ts), fmt_clock(p.at.unwrap_or(ts))),
+            Some(p) => format!(
+                "  {}as of {} (recorded {})",
+                icons::prefix(icons::PAST),
+                fmt_clock(ts),
+                fmt_clock(p.at.unwrap_or(ts))
+            ),
             None if app.history_ok && fs.past.as_ref().is_none_or(|p| p.ts != ts) => {
-                format!("  ⏪ as of {} · loading recorded sizes…", fmt_clock(ts))
+                format!("  {}as of {} · loading recorded sizes…", icons::prefix(icons::PAST), fmt_clock(ts))
             }
-            None => format!("  ⏪ as of {} · no directory sizes recorded then, showing the latest scan", fmt_clock(ts)),
+            None => format!(
+                "  {}as of {} · no directory sizes recorded then, showing the latest scan",
+                icons::prefix(icons::PAST),
+                fmt_clock(ts)
+            ),
         };
         crumb.push(Span::styled(text, Style::default().fg(th::mark()).bold()));
     }
@@ -1074,10 +1096,13 @@ fn fs_detail(app: &App) -> Line<'static> {
     if let Some(cg) = fs.selected_child_growth()
         && let Some((pid, name, bps)) = &cg.top_writer
     {
-        v.push(Span::styled(format!(" ✎ {name} ({pid}) {}/s", fmt_bytes(*bps)), Style::default().fg(th::warn())));
+        v.push(Span::styled(
+            format!(" {}{name} ({pid}) {}/s", icons::prefix(icons::WRITER), fmt_bytes(*bps)),
+            Style::default().fg(th::warn()),
+        ));
     }
     match crate::blame::explain_path(&e.path) {
-        Some(t) => v.push(Span::styled(format!(" 💡 {t}"), Style::default().fg(th::good()))),
+        Some(t) => v.push(Span::styled(format!(" {}{t}", icons::prefix(icons::TIP)), Style::default().fg(th::good()))),
         None => {
             let mut info = format!(" {}", e.path);
             if e.apparent > 0 && e.apparent != e.size {
@@ -1098,14 +1123,14 @@ fn fs_detail(app: &App) -> Line<'static> {
 fn fs_name_cell(e: &crate::fs::DirEntry) -> Cell<'static> {
     let mut spans = Vec::with_capacity(3);
     if e.mount_point {
-        spans.push(Span::styled("⛁ ", Style::default().fg(th::info())));
+        spans.push(Span::styled(format!("{} ", icons::mark(icons::MOUNT)), Style::default().fg(th::info())));
     } else if e.denied > 0 && e.size == 0 {
-        spans.push(Span::styled("🔒", Style::default().fg(th::warn())));
+        spans.push(Span::styled(format!("{} ", icons::mark(icons::LOCK)), Style::default().fg(th::warn())));
     }
     let name = if e.is_dir { format!("{}/", e.name) } else { e.name.clone() };
     spans.push(Span::styled(name, if e.is_dir { Style::default().bold() } else { Style::default() }));
     if e.denied > 0 && e.size > 0 {
-        spans.push(Span::styled(" 🔒", Style::default().fg(th::warn())));
+        spans.push(Span::styled(format!(" {}", icons::mark(icons::LOCK)), Style::default().fg(th::warn())));
     }
     if e.partial {
         spans.push(Span::styled(" …", dim()));
@@ -1221,9 +1246,15 @@ fn draw_fs_tree(f: &mut Frame, app: &App, area: Rect, body_h: usize) {
                 .to_string()
         } else if dir_denied {
             if cfg!(target_os = "macos") {
-                "🔒 this directory could not be read (protected). ⏎ from its parent reads it once, or grant Full Disk Access.".to_string()
+                format!(
+                    "{}this directory could not be read (protected). ⏎ from its parent reads it once, or grant Full Disk Access.",
+                    icons::prefix(icons::LOCK)
+                )
             } else {
-                "🔒 this directory could not be read (permission denied). Run fat as its owner, or as root.".to_string()
+                format!(
+                    "{}this directory could not be read (permission denied). Run fat as its owner, or as root.",
+                    icons::prefix(icons::LOCK)
+                )
             }
         } else {
             "empty (or not scanned yet)".to_string()
@@ -1661,7 +1692,10 @@ fn draw_cursor_info(f: &mut Frame, app: &App, area: Rect) {
             Span::styled("← / [ rewind · s jump to spike · +/- zoom · procs below follow the cursor", dim()),
         ]),
         Some(ts) => {
-            let mut v = vec![Span::styled(format!(" ⏪ {} ", fmt_clock(ts)), th::badge(th::mark()).bold())];
+            let mut v = vec![Span::styled(
+                format!(" {}past {} ", icons::prefix(icons::PAST), fmt_clock(ts)),
+                th::badge(th::mark()).bold(),
+            )];
             v.push(Span::styled(format!(" -{} ", fmt_dur(((app.now - ts).max(0) / 1000) as u64)), dim()));
             if let Some(p) = app.timeline.iter().min_by_key(|p| (p.ts - ts).abs()) {
                 v.push(Span::styled(format!(" cpu {:.0}%", p.cpu), Style::default().fg(pct_color(p.cpu))));
@@ -2378,7 +2412,10 @@ fn draw_settings(f: &mut Frame, app: &App, area: Rect) {
             .items
             .iter()
             .enumerate()
-            .map(|(i, m)| ListItem::new(format!("{} {m}", if p.current == Some(i) { "●" } else { " " })))
+            .map(|(i, m)| {
+                let shown = p.labels.get(i).unwrap_or(m);
+                ListItem::new(format!("{} {shown}", if p.current == Some(i) { "●" } else { " " }))
+            })
             .collect();
         popup(f, &p.title, items, p.sel);
     }
@@ -2493,7 +2530,7 @@ const HELP: &[(&str, &str)] = &[
     ("a", "action log screen: everything fat did and who asked; ⏎ undo · f kind · / search · Esc back"),
     ("← → [ ] { }", "timeline: move through time (shift / braces = ×10)"),
     ("s  +/-", "timeline: jump to next spike · zoom window"),
-    ("Fs: ⏎ → l  ← ⌫", "storage: open directory · go up (⏎ on a 🔒 dir reads it once)"),
+    ("Fs: ⏎ → l  ← ⌫", "storage: open directory · go up (⏎ on a locked dir reads it once)"),
     ("Fs: s g w", "sort size/growth/io/name/files/age · growth view · window 10m/1h/24h"),
     ("Fs: b r", "biggest entries below here · rescan this directory (fat never deletes)"),
     (
@@ -2788,7 +2825,7 @@ fn draw_footer(f: &mut Frame, app: &App, area: Rect) {
         if app.panel.is_some() { &[("↑↓", "scroll"), ("w", "why pid"), ("Esc", "close")] } else { hints };
     let mut spans = Vec::with_capacity(hints.len() * 3);
     if app.rewound() && app.tab != Tab::Timeline {
-        spans.push(Span::styled(" ⏪ L live ", th::badge(th::mark()).bold()));
+        spans.push(Span::styled(format!(" {}L live ", icons::prefix(icons::PAST)), th::badge(th::mark()).bold()));
     }
     for (k, d) in hints {
         if k.is_empty() {
@@ -2836,7 +2873,7 @@ mod tests {
         let mut a = full_app();
         a.update_state = Some(crate::update::State { latest: "99.0.0".into(), ..Default::default() });
         let wide = render(&mut a, 160, 40);
-        assert!(wide.lines().next().unwrap().contains("⬆ fat 99.0.0 · U"), "{wide}");
+        assert!(wide.lines().next().unwrap().contains("↑ fat 99.0.0 · U"), "{wide}");
         assert!(wide.lines().next().unwrap().contains("LIVE"));
         let narrow = render(&mut a, 60, 40);
         assert!(!narrow.contains("fat 99.0.0"), "dropped before the live badge: {narrow}");
@@ -2853,7 +2890,7 @@ mod tests {
         let out = render(&mut a, 120, 40);
         assert!(out.contains("Update fat") && out.contains("fat 99.0.0 is installed"), "{out}");
         assert!(out.contains("themes: light and mono") && out.contains("restart into it"), "{out}");
-        assert!(out.lines().next().unwrap().contains("⬆ fat 99.0.0 installed · U"), "{out}");
+        assert!(out.lines().next().unwrap().contains("↑ fat 99.0.0 installed · U"), "{out}");
 
         // Not installed, and a binary fat must not replace: say why instead of offering ⏎.
         let mut a = full_app();
@@ -3183,6 +3220,7 @@ mod tests {
                 items: vec!["llama3.3:70b".into(), "qwen3:32b".into()],
                 sel: 1,
                 current: Some(0),
+                labels: vec![],
                 preview_from: None,
             });
             a.settings = ui.clone();
@@ -3483,7 +3521,7 @@ mod tests {
                     out.contains("Users/") && out.contains("400.0G") && out.contains("+1.3G"),
                     "a remainder row adds to its children: {w}x{h}\n{out}"
                 );
-                assert!(out.contains("🔒") || out.contains("private/"), "{out}");
+                assert!(out.contains("locked") || out.contains("private/"), "{out}");
             }
             if w >= 100 {
                 assert!(out.contains("+1.2G/10m") && out.contains("purgeable 12.0G"), "{out}");
@@ -3534,7 +3572,7 @@ mod tests {
         let mut a = fs_full_app();
         let out = render(&mut a, 160, 48);
         // Users is selected: the known-dir hint is not for it, but its top writer is
-        assert!(out.contains("✎ node (200)"), "{out}");
+        assert!(out.contains("writing: node (200)"), "{out}");
         // empty / error states
         let mut b = App::new(1000);
         b.switch_tab(Tab::Fs);
@@ -3560,7 +3598,7 @@ mod tests {
         ));
         let out = render(&mut c, 160, 48);
         assert!(out.contains("recorded") && out.contains("300.0G") && !out.contains("400.0G"), "{out}");
-        assert!(out.contains("600.0G/994.0G") && out.contains("⏪"), "{out}");
+        assert!(out.contains("600.0G/994.0G") && out.contains("as of"), "{out}");
     }
 
     #[test]

@@ -83,11 +83,14 @@ pub struct ThemeCfg {
 pub struct TuiCfg {
     /// `!` opens a shell while fat keeps running.
     pub shell: bool,
+    /// Symbols: "text" (words and plain symbols, any font) or "nerd" (icons from a Nerd Font).
+    /// Env: FAT_ICONS.
+    pub icons: String,
 }
 
 impl Default for TuiCfg {
     fn default() -> Self {
-        Self { shell: true }
+        Self { shell: true, icons: "text".into() }
     }
 }
 

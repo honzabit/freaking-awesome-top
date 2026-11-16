@@ -269,7 +269,10 @@ pub fn tab_badge(app: &App, t: Tab) -> Option<Span<'static>> {
         Tab::Fleet if app.fleet.active() => {
             let (_, bad, crit, _) = app.fleet.tally();
             if bad + crit > 0 {
-                Some(Span::styled(format!(" ⚠{}", bad + crit), Style::default().fg(th::crit()).bold()))
+                Some(Span::styled(
+                    format!(" {}{}", crate::tui::icons::mark(crate::tui::icons::WARN), bad + crit),
+                    Style::default().fg(th::crit()).bold(),
+                ))
             } else {
                 None
             }
@@ -509,7 +512,10 @@ pub fn draw_services(f: &mut Frame, app: &mut App, area: Rect) {
         title.push(Span::styled(format!("· /{} ", app.svc.filter), Style::default().fg(th::key())));
     }
     if let Some(ts) = app.cursor {
-        title.push(Span::styled(format!("· ⏪ {} ", fmt_clock(ts)), Style::default().fg(th::mark()).bold()));
+        title.push(Span::styled(
+            format!("· {}past {} ", crate::tui::icons::prefix(crate::tui::icons::PAST), fmt_clock(ts)),
+            Style::default().fg(th::mark()).bold(),
+        ));
     }
     let block = block.title(Line::from(title));
 

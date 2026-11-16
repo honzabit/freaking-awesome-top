@@ -6,6 +6,7 @@ use crate::fs::{DirEntry, Evidence, Grower, Growth, Listing, Volume};
 use crate::history::Point;
 use crate::model::{ActionKind, ActionRecord, Container, Explanation, Finding, Proc, Snapshot, Ts};
 use crate::server::{Event, FleetHost, FleetSummary, Incident, Profile, ServerCfg, Severity};
+use crate::tui::icons;
 use crate::tui::server::{
     DrillView, EVENT_RING, EVENT_WINDOW_NAMES, EVENT_WINDOWS, EVENTS_REFRESH_MS, EventsView, FleetSort, FleetView,
     HostDrill, INCIDENT_WINDOW_MS, Panel, ServicesView, UnitSort,
@@ -486,10 +487,44 @@ pub struct Picker {
     pub key: String,
     pub items: Vec<String>,
     pub sel: usize,
+    /// What each item shows (a sample, a description); empty: the item itself.
+    pub labels: Vec<String>,
     /// The value when the picker opened.
     pub current: Option<usize>,
-    /// The theme in use before a live preview (put back on Esc).
-    pub preview_from: Option<crate::tui::theme::Theme>,
+    /// Applied while moving (put back on Esc).
+    pub preview_from: Option<Preview>,
+}
+
+/// What a picker previews live, and the state to put back.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Preview {
+    Theme(crate::tui::theme::Theme),
+    Icons(crate::tui::icons::Set),
+}
+
+impl Preview {
+    fn restore(self) {
+        match self {
+            Preview::Theme(t) => crate::tui::theme::set(t),
+            Preview::Icons(s) => crate::tui::icons::set(s),
+        }
+    }
+
+    /// Show `value` while it is highlighted.
+    fn show(self, value: &str) {
+        match self {
+            Preview::Theme(_) => {
+                let cfg = crate::config::ThemeCfg { name: value.to_string(), ..Default::default() };
+                let env = |k: &str| std::env::var(k).ok();
+                crate::tui::theme::set(crate::tui::theme::Theme::from_cfg(&cfg, &env).0);
+            }
+            Preview::Icons(_) => {
+                if let Some(s) = crate::tui::icons::Set::by_name(value) {
+                    crate::tui::icons::set(s);
+                }
+            }
+        }
+    }
 }
 
 /// One row of the Settings screen.
@@ -2183,7 +2218,7 @@ impl App {
 
     pub fn go_live(&mut self) {
         if self.cursor.take().is_some() {
-            self.set_status("▶ back to live", false);
+            self.set_status(format!("{}back to live", icons::prefix(icons::LIVE)), false);
         }
         self.past = None;
         self.past_loading = false;
@@ -2365,14 +2400,14 @@ impl App {
         if let Some(mut p) = ui.picker.take() {
             match k.code {
                 KeyCode::Esc => {
-                    if let Some(t) = p.preview_from {
-                        crate::tui::theme::set(t);
+                    if let Some(pv) = p.preview_from {
+                        pv.restore();
                     }
                 }
                 KeyCode::Enter => {
                     if p.current == Some(p.sel) {
-                        if let Some(t) = p.preview_from {
-                            crate::tui::theme::set(t);
+                        if let Some(pv) = p.preview_from {
+                            pv.restore();
                         }
                         return Vec::new();
                     }
@@ -2382,12 +2417,8 @@ impl App {
                 }
                 code => {
                     list_nav(&mut p.sel, p.items.len(), code);
-                    if p.preview_from.is_some()
-                        && let Some(name) = p.items.get(p.sel)
-                    {
-                        let cfg = crate::config::ThemeCfg { name: name.clone(), ..Default::default() };
-                        let env = |k: &str| std::env::var(k).ok();
-                        crate::tui::theme::set(crate::tui::theme::Theme::from_cfg(&cfg, &env).0);
+                    if let (Some(pv), Some(v)) = (p.preview_from, p.items.get(p.sel)) {
+                        pv.show(v);
                     }
                     ui.picker = Some(p);
                 }
@@ -2560,15 +2591,28 @@ impl App {
                         }
                         (Kind::Choice(opts), _) => {
                             let current = opts.iter().position(|o| *o == f.value);
-                            let theme = f.section == "theme" && f.key == "name";
+                            let (preview_from, labels) = match (f.section.as_str(), f.key.as_str()) {
+                                ("theme", "name") => (Some(Preview::Theme(crate::tui::theme::get())), Vec::new()),
+                                ("tui", "icons") => (
+                                    Some(Preview::Icons(crate::tui::icons::get())),
+                                    opts.iter()
+                                        .map(|o| {
+                                            let s = crate::tui::icons::Set::by_name(o).unwrap_or_default();
+                                            format!("{o:<6} {}", s.sample())
+                                        })
+                                        .collect(),
+                                ),
+                                _ => (None, Vec::new()),
+                            };
                             ui.picker = Some(Picker {
                                 title: f.label.clone(),
                                 section: f.section,
                                 key: f.key,
                                 items: opts.iter().map(|o| o.to_string()).collect(),
+                                labels,
                                 sel: current.unwrap_or(0),
                                 current,
-                                preview_from: theme.then(crate::tui::theme::get),
+                                preview_from,
                             });
                         }
                         (Kind::Multi(opts), _) => {
@@ -2843,11 +2887,11 @@ impl App {
         }
     }
 
-    /// The header badge: "⬆ fat 0.2.1 installed · U" / "⬆ fat 0.2.1 · U".
+    /// The header badge: "↑ fat 0.2.1 installed · U" / "↑ fat 0.2.1 · U".
     pub fn update_badge(&self) -> Option<String> {
         match self.offer() {
-            Offer::Restart(v) => Some(format!("⬆ fat {v} installed · U")),
-            Offer::Install(v) => Some(format!("⬆ fat {v} · U")),
+            Offer::Restart(v) => Some(format!("{}fat {v} installed · U", icons::prefix(icons::UPDATE))),
+            Offer::Install(v) => Some(format!("{}fat {v} · U", icons::prefix(icons::UPDATE))),
             Offer::None => None,
         }
     }
@@ -3143,7 +3187,10 @@ impl App {
         k_is_tree: bool,
     ) -> Vec<Command> {
         if self.rewound() {
-            self.set_status("⏪ viewing the past — press L to return to live before acting", true);
+            self.set_status(
+                format!("{}viewing the past — press L to return to live before acting", icons::prefix(icons::PAST)),
+                true,
+            );
             return Vec::new();
         }
         // blame's hub gate: a VM host, runtime, container pid 1, browser/app main process or
@@ -3451,7 +3498,13 @@ impl App {
                     return Vec::new();
                 };
                 if self.rewound() {
-                    self.set_status("⏪ viewing the past — press L to return to live before acting", true);
+                    self.set_status(
+                        format!(
+                            "{}viewing the past — press L to return to live before acting",
+                            icons::prefix(icons::PAST)
+                        ),
+                        true,
+                    );
                     return Vec::new();
                 }
                 match parse_action(&action) {
@@ -5539,7 +5592,7 @@ pub(crate) mod tests {
         a.status = None;
         a.set_update(Some(State { latest: "99.0.0".into(), ..Default::default() }), None);
         assert!(a.status.is_none(), "said once, not on every daily check");
-        assert_eq!(a.update_badge().unwrap(), "⬆ fat 99.0.0 · U");
+        assert_eq!(a.update_badge().unwrap(), "↑ fat 99.0.0 · U");
 
         // In the dialog, ⏎ installs (and stays open while it runs); Esc closes.
         a.modal = Modal::Update;
