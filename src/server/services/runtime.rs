@@ -235,10 +235,7 @@ pub fn parse_docker_config(v: &Value) -> (ContainerMeta, RtState) {
     } else {
         ("inactive", "exited")
     };
-    let started = chrono::DateTime::parse_from_rfc3339(&s("/State/StartedAt"))
-        .ok()
-        .map(|t| t.timestamp_millis())
-        .filter(|&t| t > 0);
+    let started = s("/State/StartedAt").parse::<jiff::Timestamp>().ok().map(|t| t.as_millisecond()).filter(|&t| t > 0);
     let st = RtState {
         state: Some(state.into()),
         sub_state: sub.into(),
@@ -352,10 +349,7 @@ mod tests {
             (s.state.as_deref(), s.sub_state.as_str(), s.exit_code, s.restarts),
             (Some("activating"), "restarting", Some(1), Some(4))
         );
-        assert_eq!(
-            s.started,
-            Some(chrono::DateTime::parse_from_rfc3339("2026-11-10T09:12:33.5Z").unwrap().timestamp_millis())
-        );
+        assert_eq!(s.started, Some("2026-11-10T09:12:33.5Z".parse::<jiff::Timestamp>().unwrap().as_millisecond()));
         let (_, s) = parse_docker_config(&json!({"State": {"Running": false, "ExitCode": 137}}));
         assert_eq!(s.state.as_deref(), Some("failed"));
         let (_, s) = parse_docker_config(&json!({"State": {"Running": false, "ExitCode": 0}}));

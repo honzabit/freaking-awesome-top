@@ -743,9 +743,7 @@ fn run_ask(a: AskArgs, cfg: &config::Config) -> Result<()> {
             return print_json(&turns);
         }
         for t in turns {
-            let when = chrono::DateTime::from_timestamp_millis(t.ts)
-                .map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string())
-                .unwrap_or_default();
+            let when = crate::model::local_fmt(t.ts, "%Y-%m-%d %H:%M").unwrap_or_default();
             println!("## {when} · {}\n\n{}\n\n_via {}_\n", t.question, t.answer, t.via);
         }
         return Ok(());
@@ -1100,9 +1098,7 @@ fn main() -> Result<()> {
                     Some(mut s) => {
                         println!(
                             "snapshot @ {}  cpu {:.0}%  mem {}  power {:.1}W",
-                            chrono::DateTime::from_timestamp_millis(s.ts)
-                                .map(|d| d.with_timezone(&chrono::Local).format("%H:%M:%S").to_string())
-                                .unwrap_or_default(),
+                            crate::model::local_fmt(s.ts, "%H:%M:%S").unwrap_or_default(),
                             s.system.cpu,
                             fmt_bytes(s.system.mem_used),
                             s.system.power_mw / 1000.0
@@ -1123,9 +1119,7 @@ fn main() -> Result<()> {
                     println!("no history in range — start the recorder with `fat record`");
                 } else {
                     for p in &pts {
-                        let t = chrono::DateTime::from_timestamp_millis(p.ts)
-                            .map(|d| d.with_timezone(&chrono::Local).format("%H:%M:%S").to_string())
-                            .unwrap_or_default();
+                        let t = crate::model::local_fmt(p.ts, "%H:%M:%S").unwrap_or_default();
                         println!(
                             "{t}  cpu {:>5.1}%  mem {:>8}  power {:>5.1}W  top {} ({:.0}%)",
                             p.cpu,
@@ -1189,12 +1183,7 @@ fn main() -> Result<()> {
             } else {
                 for r in &l {
                     let undone = if r.undone { " (undone)" } else { "" };
-                    print!(
-                        "{}  ",
-                        chrono::DateTime::from_timestamp_millis(r.ts)
-                            .map(|d| d.with_timezone(&chrono::Local).format("%m-%d %H:%M:%S").to_string())
-                            .unwrap_or_default()
-                    );
+                    print!("{}  ", crate::model::local_fmt(r.ts, "%m-%d %H:%M:%S").unwrap_or_default());
                     print_action(r);
                     if !undone.is_empty() {
                         println!("    {undone}");

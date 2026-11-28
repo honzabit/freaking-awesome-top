@@ -342,10 +342,18 @@ fn one_host(ts: &[Target], a: &FleetArgs) -> anyhow::Result<Target> {
 /// host in another timezone examines the same instant. Unparsable input is passed through.
 fn resolve_at(at: &str) -> String {
     let parsed = std::panic::catch_unwind(|| crate::server::incident::parse_at(at, now_ms())).ok().and_then(|r| r.ok());
-    match parsed.and_then(chrono::DateTime::from_timestamp_millis) {
-        Some(d) => d.to_rfc3339(),
+    match parsed.and_then(|ms| jiff::Timestamp::from_millisecond(ms).ok()) {
+        Some(d) => rfc3339_utc(d),
         None => at.to_string(),
     }
+}
+
+/// RFC 3339 in UTC with a `+00:00` offset and milliseconds only when non-zero
+/// ("2026-11-10T09:12:33.500+00:00"), the form older fat peers already send and read.
+fn rfc3339_utc(t: jiff::Timestamp) -> String {
+    let ms = t.subsec_millisecond();
+    let base = t.strftime("%Y-%m-%dT%H:%M:%S");
+    if ms == 0 { format!("{base}+00:00") } else { format!("{base}.{ms:03}+00:00") }
 }
 
 fn containers(json: bool) -> anyhow::Result<()> {
@@ -620,9 +628,7 @@ fn parse_events(out: &str) -> anyhow::Result<Vec<Event>> {
 fn render_events(events: &[(String, Event)], errors: &[(String, String)]) -> String {
     let mut o = String::new();
     for (h, e) in events {
-        let t = chrono::DateTime::from_timestamp_millis(e.ts)
-            .map(|d| d.with_timezone(&chrono::Local).format("%m-%d %H:%M:%S").to_string())
-            .unwrap_or_default();
+        let t = crate::model::local_fmt(e.ts, "%m-%d %H:%M:%S").unwrap_or_default();
         o.push_str(&format!(
             "{t}  {:<18} {:<4} {:<20} {:<28} {}\n",
             h,
@@ -881,6 +887,14 @@ pub fn mcp_host_what_happened(cfg: &Config, args: &Value) -> anyhow::Result<Valu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rfc3339_utc_matches_the_wire_form() {
+        let t = |ms| rfc3339_utc(jiff::Timestamp::from_millisecond(ms).unwrap());
+        assert_eq!(t(1_794_301_953_000), "2026-11-10T09:12:33+00:00");
+        assert_eq!(t(1_794_301_953_500), "2026-11-10T09:12:33.500+00:00");
+        assert_eq!(t(1_794_301_953_007), "2026-11-10T09:12:33.007+00:00");
+    }
     use clap::Parser;
 
     /// Remote command lines reach an agent only redacted.

@@ -149,9 +149,7 @@ fn messages(question: &str, context: &str, conv: &Conversation, minimal: Option<
     if !conv.memory.is_empty() {
         content.push_str("<past_threads>\n");
         for m in &conv.memory {
-            let when = chrono::DateTime::from_timestamp_millis(m.ts)
-                .map(|d| d.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M").to_string())
-                .unwrap_or_default();
+            let when = crate::model::local_fmt(m.ts, "%Y-%m-%d %H:%M").unwrap_or_default();
             content.push_str(&format!(
                 "- {when}: asked \"{}\"; concluded: {}\n",
                 redacted(&m.question, minimal),

@@ -577,7 +577,13 @@ pub fn what_happened_with(
 /// Parse `--at`: "03:12" / "03:12:30" (today, local time; yesterday if in the future),
 /// "2026-11-10 03:12", RFC 3339, epoch seconds, or a relative "-2h"/"2h ago".
 pub fn parse_at(s: &str, now: Ts) -> anyhow::Result<Ts> {
-    use chrono::{Local, NaiveDate, NaiveDateTime, NaiveTime, TimeZone};
+    parse_at_in(s, now, &jiff::tz::TimeZone::system())
+}
+
+/// `parse_at` with local times read in `tz`.
+fn parse_at_in(s: &str, now: Ts, tz: &jiff::tz::TimeZone) -> anyhow::Result<Ts> {
+    use jiff::civil::{Date, DateTime, Time};
+    use jiff::tz::AmbiguousOffset;
     let t = s.trim();
     if t.is_empty() {
         bail!("empty time");
@@ -594,31 +600,34 @@ pub fn parse_at(s: &str, now: Ts) -> anyhow::Result<Ts> {
         // 11+ digits are milliseconds (epoch seconds pass 10^11 only in the year 5138).
         return Ok(if n >= 100_000_000_000 { n } else { n * 1000 });
     }
-    if let Ok(d) = chrono::DateTime::parse_from_rfc3339(t) {
-        return Ok(d.timestamp_millis());
+    if let Ok(d) = t.parse::<jiff::Timestamp>() {
+        return Ok(d.as_millisecond());
     }
-    let local = |ndt: NaiveDateTime| -> Result<Ts> {
-        Local
-            .from_local_datetime(&ndt)
-            .earliest()
-            .map(|d| d.timestamp_millis())
-            .ok_or_else(|| anyhow::anyhow!("{t}: no such local time (DST gap)"))
+    // A repeated wall time (DST fold) is its earlier instant; a skipped one (DST gap) is an error.
+    let local = |dt: DateTime| -> Result<Ts> {
+        let amb = tz.to_ambiguous_timestamp(dt);
+        if let AmbiguousOffset::Gap { .. } = amb.offset() {
+            bail!("{t}: no such local time (DST gap)");
+        }
+        Ok(amb.earlier()?.as_millisecond())
     };
     for f in ["%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M"] {
-        if let Ok(ndt) = NaiveDateTime::parse_from_str(t, f) {
-            return local(ndt);
+        if let Ok(dt) = DateTime::strptime(f, t) {
+            return local(dt);
         }
     }
-    if let Ok(d) = NaiveDate::parse_from_str(t, "%Y-%m-%d") {
-        return local(d.and_hms_opt(0, 0, 0).unwrap_or_default());
+    if let Ok(d) = Date::strptime("%Y-%m-%d", t) {
+        return local(d.to_datetime(Time::midnight()));
     }
     for f in ["%H:%M:%S", "%H:%M"] {
-        if let Ok(tm) = NaiveTime::parse_from_str(t, f) {
-            let today = Local.timestamp_millis_opt(now).single().map(|d| d.date_naive()).unwrap_or_default();
-            let mut ts = local(today.and_time(tm))?;
+        if let Ok(tm) = Time::strptime(f, t) {
+            let today = jiff::Timestamp::from_millisecond(now)
+                .map(|n| tz.to_datetime(n).date())
+                .unwrap_or(Date::constant(1970, 1, 1));
+            let mut ts = local(today.to_datetime(tm))?;
             if ts > now + 60_000 {
-                let y = today.pred_opt().unwrap_or(today);
-                ts = local(y.and_time(tm))?;
+                let y = today.yesterday().unwrap_or(today);
+                ts = local(y.to_datetime(tm))?;
             }
             return Ok(ts);
         }
@@ -3121,23 +3130,13 @@ pub(crate) fn human_dur(ms: i64) -> String {
 
 /// Local wall-clock time; the date is added when `ts` is not within a day of `now`.
 pub(crate) fn fmt_ts(ts: Ts, now: Ts) -> String {
-    use chrono::{Local, TimeZone};
-    let Some(d) = Local.timestamp_millis_opt(ts).single() else { return ts.to_string() };
-    if (now - ts).abs() < 20 * 3_600_000 {
-        d.format("%H:%M:%S").to_string()
-    } else {
-        d.format("%Y-%m-%d %H:%M:%S").to_string()
-    }
+    let f = if (now - ts).abs() < 20 * 3_600_000 { "%H:%M:%S" } else { "%Y-%m-%d %H:%M:%S" };
+    crate::model::local_fmt(ts, f).unwrap_or_else(|| ts.to_string())
 }
 
 /// Absolute local time for command lines ("2026-11-10 03:07:00").
 pub(crate) fn fmt_abs(ts: Ts) -> String {
-    use chrono::{Local, TimeZone};
-    Local
-        .timestamp_millis_opt(ts)
-        .single()
-        .map(|d| d.format("%Y-%m-%d %H:%M:%S").to_string())
-        .unwrap_or_else(|| ts.to_string())
+    crate::model::local_fmt(ts, "%Y-%m-%d %H:%M:%S").unwrap_or_else(|| ts.to_string())
 }
 
 #[cfg(test)]
@@ -3745,38 +3744,50 @@ mod tests {
 
     #[test]
     fn parse_at_forms() {
-        use chrono::{Local, TimeZone};
-        let now = Local.with_ymd_and_hms(2026, 11, 10, 14, 0, 0).unwrap().timestamp_millis();
+        let local = |y: i16, mo: i8, d: i8, h: i8, mi: i8, s: i8| {
+            jiff::civil::datetime(y, mo, d, h, mi, s, 0)
+                .to_zoned(jiff::tz::TimeZone::system())
+                .unwrap()
+                .timestamp()
+                .as_millisecond()
+        };
+        let now = local(2026, 11, 10, 14, 0, 0);
         assert_eq!(parse_at("-2h", now).unwrap(), now - 2 * 3_600_000);
         assert_eq!(parse_at("2h ago", now).unwrap(), now - 2 * 3_600_000);
         assert_eq!(parse_at("90m ago", now).unwrap(), now - 90 * MIN);
         assert_eq!(parse_at("now", now).unwrap(), now);
         assert_eq!(parse_at("1700000000", now).unwrap(), 1_700_000_000_000);
-        assert_eq!(
-            parse_at("03:12", now).unwrap(),
-            Local.with_ymd_and_hms(2026, 11, 10, 3, 12, 0).unwrap().timestamp_millis()
-        );
-        assert_eq!(
-            parse_at("03:12:30", now).unwrap(),
-            Local.with_ymd_and_hms(2026, 11, 10, 3, 12, 30).unwrap().timestamp_millis()
-        );
+        assert_eq!(parse_at("03:12", now).unwrap(), local(2026, 11, 10, 3, 12, 0));
+        assert_eq!(parse_at("03:12:30", now).unwrap(), local(2026, 11, 10, 3, 12, 30));
         // Later than now today -> yesterday.
-        assert_eq!(
-            parse_at("23:30", now).unwrap(),
-            Local.with_ymd_and_hms(2026, 11, 9, 23, 30, 0).unwrap().timestamp_millis()
-        );
-        assert_eq!(
-            parse_at("2026-11-09 03:12", now).unwrap(),
-            Local.with_ymd_and_hms(2026, 11, 9, 3, 12, 0).unwrap().timestamp_millis()
-        );
+        assert_eq!(parse_at("23:30", now).unwrap(), local(2026, 11, 9, 23, 30, 0));
+        assert_eq!(parse_at("2026-11-09 03:12", now).unwrap(), local(2026, 11, 9, 3, 12, 0));
         assert_eq!(parse_at("2026-11-10T03:12:00Z", now).unwrap(), 1_794_280_320_000);
         assert!(parse_at("yesterday-ish", now).is_err());
+        assert_eq!(parse_at("3:12", now).unwrap(), parse_at("03:12", now).unwrap());
+        assert_eq!(parse_at("2026-11-10", now).unwrap(), local(2026, 11, 10, 0, 0, 0));
+        assert_eq!(parse_at("2026-11-10T09:12:33.5Z", now).unwrap(), 1_794_301_953_500);
+        assert_eq!(parse_at("2026-11-10T09:12:33+02:00", now).unwrap(), 1_794_294_753_000);
         assert_eq!(parse_duration("15m").unwrap(), 15 * MIN);
         assert_eq!(parse_duration("1h30m").unwrap(), 90 * MIN);
         assert_eq!(parse_duration("90s").unwrap(), 90 * S);
         assert_eq!(parse_duration("2").unwrap(), 2 * MIN);
         assert!(parse_duration("5 parsecs").is_err());
         assert!(parse_duration("10").is_ok() && parse_duration("x").is_err());
+    }
+
+    #[test]
+    fn parse_at_dst_fold_and_gap() {
+        // US Eastern as a POSIX rule, so the test needs no tz database and no TZ change.
+        let tz = jiff::tz::TimeZone::posix("EST5EDT,M3.2.0,M11.1.0").unwrap();
+        let now = 1_800_000_000_000;
+        // 2026-11-01 01:30 happens twice; the earlier one (EDT, UTC-4) wins.
+        assert_eq!(parse_at_in("2026-11-01 01:30", now, &tz).unwrap(), 1_793_511_000_000);
+        // 2026-03-08 02:30 never happens.
+        let e = parse_at_in("2026-03-08 02:30", now, &tz).unwrap_err().to_string();
+        assert!(e.contains("DST gap"), "{e}");
+        // Ordinary times are unambiguous.
+        assert_eq!(parse_at_in("2026-11-10 03:12", now, &tz).unwrap(), 1_794_298_320_000);
     }
 
     #[test]

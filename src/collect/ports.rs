@@ -75,7 +75,7 @@ static CACHE: Mutex<Option<(Instant, Scan)>> = Mutex::new(None);
 pub fn ports(procs: &[Proc]) -> Vec<Port> {
     let raw = cached_raw().socks;
     let by_pid: HashMap<u32, &Proc> = procs.iter().map(|p| (p.pid, p)).collect();
-    let now = chrono::Utc::now().timestamp().max(0) as u64;
+    let now = jiff::Timestamp::now().as_second().max(0) as u64;
     let home = dirs::home_dir().map(|h| h.to_string_lossy().into_owned());
     #[cfg(target_os = "linux")]
     {

@@ -2015,9 +2015,7 @@ fn draw_ask_tab(f: &mut Frame, app: &App, area: Rect) {
     let inner_w = body.width.saturating_sub(2);
     let mut lines: Vec<Line> = Vec::new();
     let you = |ts: crate::model::Ts| {
-        let when = chrono::DateTime::from_timestamp_millis(ts)
-            .map(|d| d.with_timezone(&chrono::Local).format("%b %d %H:%M").to_string())
-            .unwrap_or_default();
+        let when = crate::model::local_fmt(ts, "%b %d %H:%M").unwrap_or_default();
         Line::from(vec![Span::styled("▍You ", Style::default().fg(th::accent()).bold()), Span::styled(when, dim())])
     };
     for t in &a.turns {
