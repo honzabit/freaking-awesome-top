@@ -11,7 +11,6 @@ readme = "README.md"
 
 [dependencies]
 anyhow = "1.0.104"
-chrono = "0.4.45"
 clap = { version = "4", features = ["derive"] }
 crossterm = "0.29"
 dirs = "5"
@@ -31,3 +30,4 @@ ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
 sha2 = "0.10"
 # [peers] asn: the iptoasn.com table is a .tsv.gz (flate2 is already in the tree via ureq).
 flate2 = "1"
+jiff = "0.2.46"

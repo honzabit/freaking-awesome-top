@@ -8,7 +8,14 @@ use serde::{Deserialize, Serialize};
 pub type Ts = i64;
 
 pub fn now_ms() -> Ts {
-    chrono::Utc::now().timestamp_millis()
+    jiff::Timestamp::now().as_millisecond()
+}
+
+/// Epoch-ms `ts` as this machine's local wall-clock time, formatted with strftime `fmt`.
+/// `None` when `ts` is outside the representable range.
+pub fn local_fmt(ts: Ts, fmt: &str) -> Option<String> {
+    let t = jiff::Timestamp::from_millisecond(ts).ok()?;
+    Some(t.to_zoned(jiff::tz::TimeZone::system()).strftime(fmt).to_string())
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

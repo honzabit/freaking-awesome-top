@@ -806,11 +806,7 @@ impl Tracker {
                 .collect();
             (v, s.started, s.overflow, s.marked.len(), s.errors.clone(), s.partial)
         };
-        let hhmm = |t: Ts| {
-            chrono::DateTime::from_timestamp_millis(t)
-                .map(|d| d.with_timezone(&chrono::Local).format("%H:%M").to_string())
-                .unwrap_or_default()
-        };
+        let hhmm = |t: Ts| crate::model::local_fmt(t, "%H:%M").unwrap_or_default();
         match mode {
             watch::Mode::Fanotify => notes.push(format!("fanotify on {marked} filesystem(s) since {}", hhmm(started))),
             watch::Mode::Inotify => {
@@ -1005,11 +1001,7 @@ fn scan_diff(
         }
     }
     if !out.is_empty() {
-        let fmt = |t: Ts| {
-            chrono::DateTime::from_timestamp_millis(t)
-                .map(|d| d.with_timezone(&chrono::Local).format("%H:%M").to_string())
-                .unwrap_or_default()
-        };
+        let fmt = |t: Ts| crate::model::local_fmt(t, "%H:%M").unwrap_or_default();
         notes.push(format!("scan diff {}–{} ({} dirs moved >= 1 MiB)", fmt(t0), fmt(t1), out.len()));
     }
     out

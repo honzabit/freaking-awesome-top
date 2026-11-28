@@ -64,16 +64,12 @@ pub fn fmt_dur(secs: u64) -> String {
 
 /// Epoch ms -> local "HH:MM:SS".
 pub fn fmt_clock(ts: Ts) -> String {
-    chrono::DateTime::from_timestamp_millis(ts)
-        .map(|d| d.with_timezone(&chrono::Local).format("%H:%M:%S").to_string())
-        .unwrap_or_else(|| "--:--:--".into())
+    crate::model::local_fmt(ts, "%H:%M:%S").unwrap_or_else(|| "--:--:--".into())
 }
 
 /// Epoch ms -> local "MM-DD HH:MM:SS".
 pub fn fmt_datetime(ts: Ts) -> String {
-    chrono::DateTime::from_timestamp_millis(ts)
-        .map(|d| d.with_timezone(&chrono::Local).format("%m-%d %H:%M:%S").to_string())
-        .unwrap_or_default()
+    crate::model::local_fmt(ts, "%m-%d %H:%M:%S").unwrap_or_default()
 }
 
 /// Horizontal bar of `width` cells for ratio 0..1 using eighth blocks.

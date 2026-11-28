@@ -2072,9 +2072,7 @@ fn watch_events(cfg: &crate::config::Config, json: bool) -> anyhow::Result<()> {
 }
 
 fn event_line(e: &Event) -> String {
-    let t = chrono::DateTime::from_timestamp_millis(e.ts)
-        .map(|d| d.with_timezone(&chrono::Local).format("%m-%d %H:%M:%S").to_string())
-        .unwrap_or_default();
+    let t = crate::model::local_fmt(e.ts, "%m-%d %H:%M:%S").unwrap_or_default();
     let rep = e.extra.get("repeats").map(|n| format!(" (x{n})")).unwrap_or_default();
     let unit = e.unit.as_deref().map(|u| format!(" [{u}]")).unwrap_or_default();
     format!("{t}  {:<4} {:<18} {}{unit}{rep}", e.severity.as_str(), e.kind.as_str(), e.detail)

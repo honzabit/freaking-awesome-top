@@ -3233,11 +3233,7 @@ fn human_dur_ms(ms: i64) -> String {
 
 /// Local wall-clock "14:03" for an epoch-ms timestamp.
 fn clock(ts: Ts) -> String {
-    use chrono::TimeZone;
-    match chrono::Local.timestamp_millis_opt(ts) {
-        chrono::LocalResult::Single(t) => t.format("%H:%M").to_string(),
-        _ => "?".into(),
-    }
+    crate::model::local_fmt(ts, "%H:%M").unwrap_or_else(|| "?".into())
 }
 
 fn truncate(s: &str, n: usize) -> String {
